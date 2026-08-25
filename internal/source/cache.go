@@ -15,6 +15,10 @@ func (m *Manager) CachePressure(id string, pressure float64) {
 }
 
 func (m *Manager) InvalidateCache(id string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.cache, id)
+	m.cacheRev[id]++
 }
 
 func (m *Manager) InvalidateAll() {

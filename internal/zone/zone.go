@@ -36,6 +36,12 @@ func (m *Manager) UpdatePressure(id string, pressure float64) {
 	}
 	z.Pressure = pressure
 	m.mu.Unlock()
+	// Invalidate the source pressure cache so the next switch/failover
+	// decision reads the freshly written pressure instead of the stale
+	// value populated by the previous MonitorOnce cycle.
+	if m.source != nil {
+		m.source.InvalidateCache(id)
+	}
 }
 
 func (m *Manager) Redispatch(seq int64, sourceID string) error {
