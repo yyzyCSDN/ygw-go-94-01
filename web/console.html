@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MedicalGasSystem 供气控制台</title>
+<style>
+body { font-family: "Microsoft YaHei", sans-serif; margin: 24px; background: #f4f6f8; color: #222; }
+h1 { font-size: 20px; }
+.panel { background: #fff; border: 1px solid #d9dee3; border-radius: 6px; padding: 12px 16px; margin-bottom: 16px; }
+.panel h2 { font-size: 15px; margin: 0 0 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { border: 1px solid #e2e6ea; padding: 6px 8px; text-align: left; }
+th { background: #eef1f4; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; color: #fff; }
+.green { background: #2f9e44; }
+.red { background: #d6336c; }
+.gray { background: #868e96; }
+button { padding: 6px 12px; margin-right: 8px; border: 1px solid #c6ccd2; background: #fff; border-radius: 4px; cursor: pointer; }
+input, select { padding: 5px 8px; margin-right: 8px; border: 1px solid #c6ccd2; border-radius: 4px; }
+</style>
+</head>
+<body>
+<h1>MedicalGasSystem 供气控制台</h1>
+<div class="panel">
+  <h2>中心供氧</h2>
+  <select id="source">
+    <option value="primary">primary</option>
+    <option value="backup">backup</option>
+  </select>
+  <input id="flow" placeholder="流量" value="60">
+  <button id="btnSupply">下发供氧</button>
+  <button id="btnSwitch">切换气源</button>
+  <button id="btnRestore">供氧恢复</button>
+</div>
+<div class="panel">
+  <h2>供氧状态</h2>
+  <table id="oxy"><tr><th>状态</th><th>当前气源</th><th>序列</th><th>手动</th></tr></table>
+</div>
+<div class="panel">
+  <h2>气源</h2>
+  <table id="sources"><tr><th>气源</th><th>状态</th><th>设备</th></tr></table>
+  <button id="btnManual">手动切换</button>
+</div>
+<div class="panel">
+  <h2>真空吸引</h2>
+  <button id="btnVacStart">启动</button>
+  <button id="btnVacStop">停止</button>
+  <table id="vacuum"><tr><th>状态</th><th>泵</th><th>负压</th></tr></table>
+</div>
+<div class="panel">
+  <h2>压力遥测</h2>
+  <input id="pressure" placeholder="压力" value="80">
+  <button id="btnTelemetry">上报遥测</button>
+</div>
+<div class="panel">
+  <h2>病区供气</h2>
+  <table id="zones"><tr><th>病区</th><th>气源</th><th>压力</th><th>序列</th></tr></table>
+</div>
+<div class="panel">
+  <h2>告警</h2>
+  <table id="alarm"><tr><th>级别</th><th>气源</th><th>信息</th></tr></table>
+</div>
+<script>
+async function post(path, body) {
+  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok) { const data = await res.json(); alert(data.error || "请求失败"); }
+  refresh();
+}
+function badge(text) {
+  const red = ["fatal", "failing", "low", "drawing"];
+  const green = ["supplying", "restored", "backup", "stable", "primary"];
+  return '<span class="badge ' + (red.includes(text) ? "red" : green.includes(text) ? "green" : "gray") + '">' + text + "</span>";
+}
+async function refresh() {
+  let oxy = await (await fetch("/api/v1/oxy")).json();
+  document.getElementById("oxy").innerHTML = "<tr><th>状态</th><th>当前气源</th><th>序列</th><th>手动</th></tr>" +
+    "<tr><td>" + badge(oxy.state) + "</td><td>" + oxy.active_source + "</td><td>" + oxy.sequence + "</td><td>" + oxy.manual + "</td></tr>";
+  let sources = await (await fetch("/api/v1/source")).json();
+  let str = "<tr><th>气源</th><th>状态</th><th>设备</th></tr>";
+  sources.sources.forEach(s => { str += "<tr><td>" + s.id + "</td><td>" + badge(s.state) + "</td><td>" + s.device + "</td></tr>"; });
+  document.getElementById("sources").innerHTML = str;
+  let vacuum = await (await fetch("/api/v1/vacuum")).json();
+  document.getElementById("vacuum").innerHTML = "<tr><th>状态</th><th>泵</th><th>负压</th></tr>" +
+    "<tr><td>" + badge(vacuum.state) + "</td><td>" + vacuum.pump_on + "</td><td>" + vacuum.level + "</td></tr>";
+  let zones = await (await fetch("/api/v1/zone")).json();
+  let ztr = "<tr><th>病区</th><th>气源</th><th>压力</th><th>序列</th></tr>";
+  zones.zones.forEach(z => { ztr += "<tr><td>" + z.ID + "</td><td>" + z.SourceID + "</td><td>" + z.Pressure + "</td><td>" + z.Sequence + "</td></tr>"; });
+  document.getElementById("zones").innerHTML = ztr;
+  let alarm = await (await fetch("/api/v1/alarm")).json();
+  let atr = "<tr><th>级别</th><th>气源</th><th>信息</th></tr>";
+  alarm.entries.forEach(e => { atr += "<tr><td>" + badge(e.Severity) + "</td><td>" + e.SourceID + "</td><td>" + e.Message + "</td></tr>"; });
+  document.getElementById("alarm").innerHTML = atr;
+}
+document.getElementById("btnSupply").onclick = () => post("/api/v1/oxy/supply", { source_id: document.getElementById("source").value, flow: parseFloat(document.getElementById("flow").value) });
+document.getElementById("btnSwitch").onclick = () => post("/api/v1/source/switch", { source_id: document.getElementById("source").value });
+document.getElementById("btnRestore").onclick = () => post("/api/v1/oxy/restore", {});
+document.getElementById("btnManual").onclick = () => post("/api/v1/source/manual", { manual: true });
+document.getElementById("btnVacStart").onclick = () => post("/api/v1/vacuum/start", {});
+document.getElementById("btnVacStop").onclick = () => post("/api/v1/vacuum/stop", {});
+document.getElementById("btnTelemetry").onclick = () => post("/api/v1/press/telemetry", { pressure: parseFloat(document.getElementById("pressure").value), flow: 60, ok: true });
+refresh();
+</script>
+</body>
+</html>
