@@ -5,6 +5,11 @@ import (
 )
 
 func (m *Manager) NotifySwitchFailure(sourceID string, err error) {
+	msg := "source switch failed"
+	if err != nil {
+		msg = "source switch failed: " + err.Error()
+	}
+	m.Raise(model.SeverityFatal, sourceID, msg)
 }
 
 func (m *Manager) NotifyPressureLow(sourceID string, pressure float64) {

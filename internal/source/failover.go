@@ -1,6 +1,8 @@
 package source
 
 import (
+	"errors"
+
 	"medicalgas/internal/model"
 )
 
@@ -31,20 +33,35 @@ func (m *Manager) HealthScore(id string) float64 {
 	}
 }
 
+// Failover moves the active supply from a failing source onto the first
+// healthy candidate.
+//
+// Each candidate's switch failure is surfaced rather than swallowed: when no
+// candidate can be activated, the last switch error is returned together with
+// the unchanged active source so the caller can report the failure and retry
+// (the same candidate, or a refreshed candidate list) without the panel ever
+// claiming a switch happened.
 func (m *Manager) Failover(current string, candidates []string) (string, error) {
 	if m.CurrentState(current) != model.SourceFailing {
 		return current, nil
 	}
+	var lastErr error
 	for _, candidate := range candidates {
 		if candidate == current {
 			continue
 		}
 		if err := m.SwitchToBackup(candidate); err != nil {
+			// Keep trying the remaining candidates, but remember the failure so
+			// it can be reported if nobody succeeds — never return nil here.
+			lastErr = err
 			continue
 		}
 		return candidate, nil
 	}
-	return current, nil
+	if lastErr == nil {
+		lastErr = errors.New("no failover candidate available")
+	}
+	return current, lastErr
 }
 
 func (m *Manager) FailingCount() int {
