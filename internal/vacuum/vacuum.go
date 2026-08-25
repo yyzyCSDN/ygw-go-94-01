@@ -47,10 +47,15 @@ func (c *Controller) Start() error {
 	}
 	c.state = model.VacuumDrawing
 	c.pump.Start()
+	timeout := c.stabilityTimeout
 	c.mu.Unlock()
 
-	ctx := context.Background()
-	_ = c.press.WaitBelow(ctx, c.maxPressure)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	if err := c.press.WaitBelow(ctx, c.maxPressure); err != nil {
+		c.rollback()
+		return err
+	}
 
 	c.mu.Lock()
 	c.state = model.VacuumStable

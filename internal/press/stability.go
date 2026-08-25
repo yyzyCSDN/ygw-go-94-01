@@ -16,6 +16,10 @@ func (m *Monitor) WaitBelow(ctx context.Context, maxPressure float64) error {
 		if m.Below(maxPressure) {
 			return nil
 		}
-		time.Sleep(10 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(10 * time.Millisecond):
+		}
 	}
 }
