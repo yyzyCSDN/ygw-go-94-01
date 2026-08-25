@@ -54,7 +54,13 @@ func (m *Manager) Register(id string) error {
 func (m *Manager) Status(id string) model.SourceStatus {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return *m.states[id]
+	st, ok := m.states[id]
+	if !ok || st == nil {
+		// Unregistered source: return an explicit not-found status instead of
+		// dereferencing a nil pointer. Callers check Registered to skip safely.
+		return model.SourceStatus{ID: id, State: model.SourceUnknown, Registered: false}
+	}
+	return *st
 }
 
 func (m *Manager) CurrentState(id string) model.SourceState {
